@@ -1,3 +1,4 @@
-# TODO:
-- Git
-- Undo tree
+# Luke's Neovim Config
+
+>[!IMPORTANT]
+>Enjoy
