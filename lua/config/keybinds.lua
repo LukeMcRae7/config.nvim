@@ -16,16 +16,6 @@ vim.keymap.set("n", "<A-Right>", ":vertical resize +2<CR>", { desc = "Resize spl
 vim.keymap.set("n", "<A-Up>", ":resize -2<CR>", { desc = "Resize split shorter" })
 vim.keymap.set("n", "<A-Down>", ":resize +2<CR>", { desc = "Resize split taller" })
 
--- Auto enter insert mode when focusing ToggleTerm
-vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter" }, {
-    pattern = "term://*toggleterm#*",
-    callback = function()
-        if vim.bo.buftype == "terminal" then
-            vim.cmd("startinsert")
-        end
-    end,
-})
-
 -- Menu
 vim.keymap.set("n", "<C-t>", function()
     require("menu").open("default")
@@ -43,10 +33,3 @@ vim.keymap.set({ "n", "v" }, "<RightMouse>", function()
 
     require("menu").open(options, { mouse = true })
 end, {})
-
--- return to home screen alias
-vim.api.nvim_create_user_command("Home", function()
-    vim.cmd("only")
-    vim.cmd("Alpha")
-end, { desc = "Return to dashboard" })
-vim.keymap.set("c", "home", "Home", { noremap = true })
