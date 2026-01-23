@@ -1,7 +1,7 @@
 # Luke's Neovim Config
 My minimalistic Neovim configuration, built on the lazy.nvim plugin manager
 ## Usage
-Many languages should work by default, but more can be added in **plugins/treesitter.lua
+Many languages should work by default, but more can be added in **plugins/treesitter.lua**
 ### Navigation
 Jump between windows using `<space>(h,j,k,l)` (same directions as vim)<br>
 Resize current window with `Alt + (←,↓,↑,→)`<br>
