@@ -11,4 +11,5 @@ return {
     { "nvim-tree/nvim-web-devicons", opts = {} },
     { "nvzone/volt",                 lazy = true },
     { "nvzone/menu",                 lazy = true },
+    { 'stevearc/conform.nvim',       opts = {} },
 }
