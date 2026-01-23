@@ -30,3 +30,9 @@ Run code using the built-in terminal<br>
 `<space>rf` - run current file
 > [!IMPORTANT]
 > Enter **Terminal** mode the same way you would enter insert mode, then return to normal mode before closing
+### Other notable plugins
+- Harpoon
+- Dap debugger
+- Fugitive
+- Telescope
+- Autopairs
