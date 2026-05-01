@@ -5,10 +5,10 @@ vim.keymap.set("n", "<leader>fw", vim.cmd.NvimTreeFocus)
 vim.keymap.set("n", "<leader>e", vim.cmd.NvimTreeToggle)
 
 -- Jump windows
-vim.keymap.set("n", "<leader>h", "<C-w>h", { desc = "Focus left window" })
-vim.keymap.set("n", "<leader>l", "<C-w>l", { desc = "Focus right window" })
-vim.keymap.set("n", "<leader>k", "<C-w>k", { desc = "Focus upper window" })
-vim.keymap.set("n", "<leader>j", "<C-w>j", { desc = "Focus lower window" })
+vim.keymap.set("n", "<A-h>", "<C-w>h", { desc = "Focus left window" })
+vim.keymap.set("n", "<A-l>", "<C-w>l", { desc = "Focus right window" })
+vim.keymap.set("n", "<A-k", "<C-w>k", { desc = "Focus upper window" })
+vim.keymap.set("n", "<A-j", "<C-w>j", { desc = "Focus lower window" })
 
 -- Resize windows
 vim.keymap.set("n", "<A-Left>", ":vertical resize -2<CR>", { desc = "Resize split narrower" })
@@ -25,7 +25,7 @@ end, {})
 vim.keymap.set({ "n", "v" }, "<RightMouse>", function()
     require("menu.utils").delete_old_menus()
 
-    vim.cmd.exec '"normal! \\<RightMouse>"'
+    vim.cmd.exec('"normal! \\<RightMouse>"')
 
     -- clicked buf
     local buf = vim.api.nvim_win_get_buf(vim.fn.getmousepos().winid)
