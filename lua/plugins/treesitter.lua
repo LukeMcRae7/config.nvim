@@ -1,22 +1,27 @@
 return {
     "nvim-treesitter/nvim-treesitter",
-    branch = 'master',
+    branch = "master",
     build = ":TSUpdate",
     config = function()
-	local configs = require("nvim-treesitter.configs")
-	configs.setup({
-	    highlight = {
-		enable = true,
-	    },
-	    indent = { enable = true },
-	    autotage = { enable = true},
-	    ensure_installed = {
-		"lua",
-		"javascript",
-		"typescript",
-		"tsx",
-		"java",
-	    },
-	})
-    end
+        local configs = require("nvim-treesitter.configs")
+        configs.setup({
+            highlight = {
+                enable = true,
+            },
+            indent = { enable = true },
+            ensure_installed = {
+                "c",
+                "cpp",
+                "python",
+                "cmake",
+                "lua",
+                "javascript",
+                "typescript",
+                "tsx",
+                "java",
+                "markdown",        -- ADDED: Required by render-markdown.nvim
+                "markdown_inline", -- ADDED: Required by render-markdown.nvim
+            },
+        })
+    end,
 }

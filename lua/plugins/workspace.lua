@@ -11,10 +11,9 @@ function _G.nvimtree_add_workspace()
     print("Added workspace: " .. path)
 end
 
--- Rename the currently open workspace
 local function rename_workspace()
     local ws = require("workspaces")
-    local current = ws.name() -- nil if no active workspace
+    local current = ws.name()
     if not current then
         vim.notify("No active workspace to rename", vim.log.levels.WARN)
         return
@@ -23,7 +22,6 @@ local function rename_workspace()
     vim.ui.input({ prompt = "Rename workspace (" .. current .. "): " }, function(new_name)
         if not new_name or new_name == "" then return end
 
-        -- avoid clobbering an existing name accidentally
         for _, w in ipairs(ws.get()) do
             if w.name == new_name then
                 vim.notify("A workspace named '" .. new_name .. "' already exists", vim.log.levels.ERROR)
@@ -31,7 +29,7 @@ local function rename_workspace()
             end
         end
 
-        ws.rename(current, new_name) -- correct API: rename(old_name, new_name)
+        ws.rename(current, new_name)
         vim.notify("Workspace renamed to: " .. new_name, vim.log.levels.INFO)
     end)
 end
@@ -59,47 +57,41 @@ return {
     {
         "natecraddock/workspaces.nvim",
         config = function()
-            -- workspaces.nvim config (your plugin config for workspaces.nvim)
             local function resolve_dir(p)
                 if not p or p == "" then return nil end
-                -- if this points to a file, use its parent dir
                 if vim.fn.isdirectory(p) ~= 1 then
                     p = vim.fn.fnamemodify(p, ":h")
                 end
-                -- try to get canonical absolute path
                 local real = vim.loop.fs_realpath(p) or p
-                -- strip trailing slashes
                 real = real:gsub("[/\\]+$", "")
                 return real
             end
-
 
             require("workspaces").setup({
                 hooks = {
                     open = function(path)
                         local abs = resolve_dir(path)
-
-                        local cwd = vim.loop.cwd() or ""
-                        -- DEBUG: show what we got (remove or comment out after testing)
-                        -- cd into the workspace (use fnameescape to be safe)
                         vim.cmd("cd " .. vim.fn.fnameescape(abs))
 
-                        -- Let nvim-tree open using cwd to avoid any path-joining inside the API
+                        -- FIXED: Loop through and sync ALL open terminal instances
+                        local ok_term, terms = pcall(require, "toggleterm.terminal")
+                        if ok_term then
+                            for _, term in ipairs(terms.get_all()) do
+                                term:change_dir(abs)
+                            end
+                        end
+
                         local ok, api = pcall(require, "nvim-tree.api")
                         if ok and api and api.tree and api.tree.open then
-                            -- prefer to open tree (no path) so nvim-tree roots itself on cwd
-                            pcall(vim.cmd, "NvimTreeClose") -- ensure a clean open
+                            pcall(vim.cmd, "NvimTreeClose")
                             pcall(vim.cmd, "NvimTreeOpen")
                             pcall(api.tree.reload)
                         else
-                            -- fallback: open tree via command anyway
                             pcall(vim.cmd, "NvimTreeOpen")
                         end
                     end,
                 },
-
             })
-
 
             -- Keymaps
             vim.keymap.set("n", "<leader>wa", "<cmd>WorkspacesAdd<CR>", { desc = "Add workspace" })

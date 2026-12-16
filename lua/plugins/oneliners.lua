@@ -9,7 +9,7 @@ return {
         end
     },
     { "nvim-tree/nvim-web-devicons", opts = {} },
-    { "nvzone/volt",                 lazy = true },
-    { "nvzone/menu",                 lazy = true },
+    { "nvzone/volt",                 lazy = false },
+    { "nvzone/menu",                 lazy = false },
     { 'stevearc/conform.nvim',       opts = {} },
 }

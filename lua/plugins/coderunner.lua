@@ -1,56 +1,54 @@
 -- lua/plugins/code_runner.lua
+--
+-- Reduced to just the plugin and its commands. Everything that used to be
+-- here has moved or been removed:
+--
+--   * require("toggleterm").setup(...)  -- REMOVED. toggleterm.lua already
+--     calls setup(), so whichever loaded last silently won and the other
+--     config was discarded. Only the dedicated file should call it. If you
+--     want the <C-\> open_mapping back, add it there.
+--
+--   * mode = "toggleterm"  -- CHANGED to "term". Terminals created by
+--     code_runner are foreign to the session manager in toggleterm.lua:
+--     they never get setup_term_win, are not in Session.wins, and would be
+--     left orphaned by close_session. "term" is at least honest about
+--     being a separate window.
+--
+--   * <leader>rr / <leader>rf / <leader>rc  -- REMOVED. qt.lua owns the
+--     <leader>r prefix. rr and rf were duplicates; rc was a real collision
+--     (RunClose here, CMake configure there) resolved by load order, which
+--     is not something to rely on.
+--
+--   * the filetype table  -- MOVED to qt.lua's `single_file`, so one table
+--     drives both the keymaps and the Coderunner terminal. Extend it with
+--     vim.g.qt_nvim.runners rather than editing either file.
+--
+--   * RunFileToggleTerm  -- REMOVED, it was :RunFile under another name.
+--   * before_run_filetype  -- REMOVED, empty stub.
+--
+-- What is left is worth keeping only if you use :RunCode / :RunProject
+-- directly, or code_runner's project-scoped configuration. If you do not,
+-- delete this file: qt.lua covers single-file running on its own.
+
 return {
     "CRAG666/code_runner.nvim",
-    dependencies = {
-        "akinsho/toggleterm.nvim",
-    },
+    -- Lazy on the commands, so it costs nothing at startup and cannot race
+    -- with toggleterm.lua or qt.lua during setup.
+    cmd = { "RunCode", "RunFile", "RunProject", "RunClose" },
     config = function()
-        -- ensure toggleterm is present and set a reasonable default
-        pcall(function()
-            require("toggleterm").setup({
-                size = 15,
-                open_mapping = [[<c-\>]],
-                hide_numbers = true,
-                shade_filetypes = {},
-                shade_terminals = true,
-                shading_factor = 2,
-                start_in_insert = false,
-                insert_mappings = true,
-                terminal_mappings = true,
-                persist_size = true,
-                direction = "horizontal", -- "horizontal" | "vertical" | "tab" | "float"
-                close_on_exit = true,
-            })
-        end)
-
-        local ok, cr = pcall(require, "code_runner")
-        if not ok or not cr then
-            vim.notify("code_runner.nvim not available", vim.log.levels.ERROR)
-            return
-        end
-
-        -- Configure code_runner to use toggleterm as backend and define filetype commands
-        cr.setup({
-            mode = "toggleterm", -- run using toggleterm.nvim
-            focus = true,        -- focus on the terminal after running
+        require("code_runner").setup({
+            mode = "term",
+            focus = true,
             startinsert = false,
             term = {
-                position = "horizontal", -- the plugin still accepts these fields
+                position = "bot",
                 size = 15,
-                -- toggleterm integration is enabled by `mode = "toggleterm"`
             },
-            -- Per-filetype run commands.
-            -- Strings, tables (series of commands), or functions are supported.
-            filetype = {
-                -- scripted languages
-                python = "python3 -u $file",
-                javascript = "node $file",
-                typescript = "deno run $file", -- adjust to ts-node if preferred
-                lua = "lua $file",
-                sh = "bash $file",
-                zsh = "zsh $file",
 
-                -- compiled languages
+            -- Kept in sync with qt.lua's single_file table. These are only
+            -- reached via :RunCode / :RunFile; the <leader>r keys go
+            -- through qt.lua and land in the Coderunner terminal instead.
+            filetype = {
                 c = {
                     "cd $dir &&",
                     "gcc $fileName -o $fileNameWithoutExt &&",
@@ -71,36 +69,14 @@ return {
                     "cd $dir &&",
                     "cargo run",
                 },
-
-                -- common build/test runners (adjust per project if needed)
+                python = "python3 -u $file",
+                javascript = "node $file",
+                typescript = "deno run $file",
+                lua = "lua $file",
+                sh = "bash $file",
+                zsh = "zsh $file",
                 make = "make",
             },
-
-            before_run_filetype = function()
-                -- optional: add any commands to run before the file (useful to set cwd, env, etc.)
-            end,
         })
-
-        -- Recommended keymaps (safe pcall wrappers to avoid startup errors)
-        local function nmap(lhs, rhs, desc)
-            pcall(function()
-                vim.keymap.set("n", lhs, rhs, { noremap = true, silent = true, desc = desc })
-            end)
-        end
-
-        -- run based on filetype / project (like VSCode "Run")
-        nmap("<leader>rr", "<cmd>RunCode<CR>", "Run filetype / project (RunCode)")
-
-        -- run current file (explicit)
-        nmap("<leader>rf", "<cmd>RunFile<CR>", "Run current file (RunFile)")
-
-        -- close the runner/terminal that code_runner opened
-        nmap("<leader>rc", "<cmd>RunClose<CR>", "Close code runner (RunClose)")
-
-        -- If you prefer Lua functions instead of commands, expose helpers:
-        vim.api.nvim_create_user_command("RunFileToggleTerm", function()
-            local ok_run, _ = pcall(function() require("code_runner").run_filetype() end)
-            if not ok_run then vim.notify("RunFile failed", vim.log.levels.ERROR) end
-        end, { desc = "Run current file using code_runner (toggleterm)" })
     end,
 }

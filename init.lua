@@ -1,6 +1,7 @@
 require('config.options')
 require('config.keybinds')
 require('config.lazy')
+require("esx-compiler").setup({})
 
 -- nvim-tree:
 -- disable netrw at the very start of your init.lua
