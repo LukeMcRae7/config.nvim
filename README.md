@@ -1,26 +1,27 @@
-# Neovim 0.13 Configuration (v2.1)
+# Neovim 0.12 Configuration (v2.3)
 
-## Background Image
-- **Windows Terminal + WSL:** Add these keys to your WSL profile in Windows Terminal's `settings.json` (`Ctrl+,` → Open JSON file):
-  ```json
-  "backgroundImage": "C:\\Users\\user\\AppData\\Local\\nvim\\bg.png",
-  "backgroundImageOpacity": 0.08,
-  "backgroundImageStretchMode": "uniformToFill"
-  ```
-- **Kitty / WezTerm:** Place your wallpaper at `~/.config/nvim/bg.png`.
-- Toggle background transparency/image on/off at any time with `<leader>ub`.
+## Theme & Terminal Padding
+- Unified dark surface (`#141417`) across editor, Neo-tree, floating terminal, pickers, notifications, popups, and statusline, with hairline borders (`#2e3340`).
+- Automatically syncs the outer terminal background/padding via **OSC 11** on enter and restores it via **OSC 111** on exit/suspend (works in Ghostty, Kitty, WezTerm, Alacritty, and Foot).
 
 ## Keymap Overview
 - `<Space>` — Leader
+- `<C-s>` / `<C-Backspace>` — Save file / Delete word backwards
 - `<leader>ff` / `<C-p>` / `<leader>fg` — Find files / Git files / Live grep
+- `<leader>fp` / `<leader>fs` / `<leader>fl` — Projects / Restore dir session / Last session
+- `<leader>bd` — Delete buffer without closing split
 - `<leader>e` — Toggle Neo-tree at project root (auto-closes on file open)
-- `<C-\>` / `<leader>tc` — Floating terminal / Cross-platform shell & REPL picker
-- `<leader>a` / `<C-e>` — Harpoon add / menu (`<C-j/k/l/;>` for 1–4, `<C-m/,/.//>` for 5–8)
-- `<leader>h/j/k/l` & `<A-Arrow>` — Directional splits & window focus navigation
-- `<leader>gg` / `<leader>gb` / `<leader>gd` — Neogit / Git branches / Diffview merge tool
+- `<C-\>` / `<C-t>` / `<leader>tc` — Floating terminal / Shell & REPL picker
+- `<leader>a` / `<C-e>` — Harpoon add / menu (`<C-j/k/l/;>` for 1–4, `<C-'/,/.//>` for 5–8)
+- `<leader>h/j/k/l` — Directional splits
+- `<A-h/j/k/l>` / `<A-Arrow>` — Move focus between windows / Resize window
+- `<leader>gs` / `<leader>ga` / `<leader>gr` — Git status preview / `git add .` / `git reset` (unstage)
+- `<leader>gA` / `<leader>gS` / `<leader>gx` — Stage hunk / Stage buffer / Discard hunk
+- `<leader>gg` / `<leader>gc` / `<leader>gb` / `<leader>gB` — Neogit / Commit / Branches / Blame line
+- `<leader>gd` / `<leader>gq` / `<leader>gD` / `<leader>gl` / `<leader>gt` — Diffview / Close / Diff picker / Log / Stash
 - `<leader>rr` / `<leader>rl` / `<leader>ro` — Run task / Re-run last / Output drawer
-- `<leader>uu` — Built-in Neovim 0.13 Undotree
-- `<leader>ub` — Toggle background image / transparency
+- `<leader>cx` — Make current file executable (`chmod +x`)
+- `<leader>uu` — Built-in Neovim 0.12 Undotree
 - `gl` / `<leader>xx` — Line diagnostic float / Trouble diagnostics panel
-- `Q` / `zq` — Built-in Neovim 0.13 Multicursors
+- `gd` / `gD` / `gr` / `gi` / `gt` — Definition / Declaration / References / Impl / Type def
 - `<RightMouse>` — Contextual right-click menu

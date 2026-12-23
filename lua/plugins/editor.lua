@@ -1,5 +1,5 @@
 return {
-  -- File Tree (opens at project root to avoid "File not in cwd?" prompts; auto-closes on open)
+  -- File Tree (opens at project root; auto-closes on open; supports `nvim <dir>`)
   {
     "nvim-neo-tree/neo-tree.nvim",
     branch = "v3.x",
@@ -8,6 +8,19 @@ return {
       "nvim-tree/nvim-web-devicons",
       "MunifTanjim/nui.nvim",
     },
+    cmd = "Neotree",
+    init = function()
+      vim.api.nvim_create_autocmd("BufEnter", {
+        group = vim.api.nvim_create_augroup("neotree_start_dir", { clear = true }),
+        callback = function()
+          local arg = vim.api.nvim_buf_get_name(0)
+          if arg ~= "" and vim.fn.isdirectory(arg) == 1 then
+            vim.api.nvim_del_augroup_by_name("neotree_start_dir")
+            require("neo-tree.command").execute({ dir = arg })
+          end
+        end,
+      })
+    end,
     keys = {
       {
         "<leader>e",
@@ -41,33 +54,38 @@ return {
     },
   },
 
-  -- Harpoon 2 (Slots 1-4: <C-j/k/l/;>, Slots 5-8: <C-m/,/.//>)
+  -- Harpoon 2 (lazy-loaded on keys; slot 5 uses <C-'> instead of <C-m> to avoid hijacking <CR>)
   {
     "ThePrimeagen/harpoon",
     branch = "harpoon2",
     dependencies = { "nvim-lua/plenary.nvim" },
-    config = function()
-      local harpoon = require("harpoon")
-      harpoon:setup()
-
-      vim.keymap.set("n", "<leader>a", function() harpoon:list():add() end, { desc = "Harpoon add file" })
-      vim.keymap.set("n", "<C-e>", function() harpoon.ui:toggle_quick_menu(harpoon:list()) end, { desc = "Harpoon quick menu" })
-
-      local slot_keys = { "<C-j>", "<C-k>", "<C-l>", "<C-;>", "<C-m>", "<C-,>", "<C-.>", "<C-/>" }
+    keys = function()
+      local keys = {
+        { "<leader>a", function() require("harpoon"):list():add() end, desc = "Harpoon add file" },
+        { "<C-e>", function() local h = require("harpoon"); h.ui:toggle_quick_menu(h:list()) end, desc = "Harpoon quick menu" },
+      }
+      local slot_keys = { "<C-j>", "<C-k>", "<C-l>", "<C-;>", "<C-'>", "<C-,>", "<C-.>", "<C-/>" }
       for idx, key in ipairs(slot_keys) do
-        vim.keymap.set("n", key, function()
-          harpoon:list():select(idx)
-        end, { desc = "Harpoon file " .. idx })
+        keys[#keys + 1] = {
+          key,
+          function() require("harpoon"):list():select(idx) end,
+          desc = "Harpoon file " .. idx,
+        }
       end
+      return keys
+    end,
+    config = function()
+      require("harpoon"):setup()
     end,
   },
 
--- Minimal Right-Click Context Menu (code buffer + Neo-tree; avoids volt #000000 bug)
+  -- Minimal Right-Click Context Menu (code buffer + Neo-tree)
   {
     "nvzone/menu",
     dependencies = { "nvzone/volt" },
     config = function()
-      local FLOAT_BG = "#1e1e24"
+      local MENU_BG = "#141417"
+      local SEL_BG = "#212128"
       local MENU_WH = table.concat({
         "Normal:MenuNormal",
         "NormalFloat:MenuNormal",
@@ -78,6 +96,7 @@ return {
         "ExLightGrey:MenuHint",
         "ExBlue:MenuAccent",
         "ExRed:MenuDelete",
+        "ExBlack3Bg:MenuSel",
       }, ",")
 
       local function patch_menu_win(win)
@@ -87,12 +106,13 @@ return {
           if grp:match("^ExBlack") or grp:match("^ExDark") then
             local hl = vim.api.nvim_get_hl(0, { name = grp, link = false })
             if not vim.tbl_isempty(hl) then
-              hl.bg = FLOAT_BG
+              hl.bg = MENU_BG
               vim.api.nvim_set_hl(0, grp, hl)
             end
           end
         end
         vim.wo[win].winhighlight = MENU_WH
+        vim.api.nvim_set_hl(0, "ExBlack3Bg", { fg = "#cfcfcf", bg = SEL_BG, bold = true })
       end
 
       -- Catch submenus opened on hover (e.g. "LSP Actions >")
@@ -208,19 +228,6 @@ return {
           wins_before[w] = true
         end
 
-        -- Seed Normal.bg once when transparent so volt computes charcoal instead of #000000
-        local bg_ok, bg_img = pcall(require, "config.bg_image")
-        local restored_normal = false
-        if bg_ok and bg_img.enabled and not _G._VoltSeeded then
-          local nhl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-          if not nhl.bg then
-            nhl.bg = "#1a1a1d"
-            vim.api.nvim_set_hl(0, "Normal", nhl)
-            restored_normal = true
-          end
-          _G._VoltSeeded = true
-        end
-
         require("menu").open(target_menu, { mouse = true })
 
         local function patch_new_wins()
@@ -232,16 +239,7 @@ return {
         end
 
         patch_new_wins()
-        vim.schedule(function()
-          patch_new_wins()
-          if restored_normal then
-            if bg_img.clear_backgrounds then
-              bg_img.clear_backgrounds()
-            elseif bg_img.apply then
-              bg_img.apply()
-            end
-          end
-        end)
+        vim.schedule(patch_new_wins)
       end
     end,
     keys = {

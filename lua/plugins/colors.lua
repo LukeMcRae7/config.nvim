@@ -1,9 +1,9 @@
--- Minimal Harpoon 2 slot indicator (slots 1-4 shown once populated; 5-8 appear as used)
+-- Lazy Harpoon 2 slot indicator (does not trigger eager plugin load at startup)
 local function harpoon_slots()
-  local ok, harpoon = pcall(require, "harpoon")
-  if not ok then return "" end
-  local list = harpoon:list()
-  if not list then return "" end
+  local harpoon = package.loaded["harpoon"]
+  if not harpoon then return "" end
+  local ok, list = pcall(function() return harpoon:list() end)
+  if not ok or not list then return "" end
 
   local current = vim.fs.normalize(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":p"))
   local max_slot = math.max(4, list:length())
@@ -24,16 +24,57 @@ local function harpoon_slots()
   return has_any and ("󰛢 " .. table.concat(slots, " ")) or ""
 end
 
-local FLOAT_BG = "#1e1e24"
-local FLOAT_BORDER_FG = "#3e4452"
-local TERM_BG = "#1c1c22"
-local SEL_BG = "#292931"
+-- Lazy Overseer status indicator (avoids eager overseer load at startup)
+local function overseer_status()
+  if not package.loaded["overseer"] then return "" end
+  local ok_tl, task_list = pcall(require, "overseer.task_list")
+  local ok_c, constants = pcall(require, "overseer.constants")
+  if not (ok_tl and ok_c) then return "" end
+  local S = constants.STATUS
+  local counts = { [S.RUNNING] = 0, [S.FAILURE] = 0, [S.SUCCESS] = 0 }
+  for _, task in ipairs(task_list.list_tasks()) do
+    if counts[task.status] ~= nil then
+      counts[task.status] = counts[task.status] + 1
+    end
+  end
+  local parts = {}
+  if counts[S.RUNNING] > 0 then parts[#parts + 1] = "󰑮 " .. counts[S.RUNNING] end
+  if counts[S.FAILURE] > 0 then parts[#parts + 1] = "󰅚 " .. counts[S.FAILURE] end
+  if counts[S.SUCCESS] > 0 then parts[#parts + 1] = "󰄬 " .. counts[S.SUCCESS] end
+  return table.concat(parts, " ")
+end
 
-local function pin_bg(group, bg)
-  local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
-  if vim.tbl_isempty(hl) then return end
-  hl.bg = bg
-  vim.api.nvim_set_hl(0, group, hl)
+-- Unified dark surface palette: every pane, sidebar, float, menu, and terminal shares BG
+local BG = "#141417"
+local SEL_BG = "#212128"
+local BORDER_FG = "#2e3340"
+local FG = "#cfcfcf"
+local GREY = "#7d8290"
+local LIGHT_GREY = "#b6bac7"
+local DIM_FG = "#505461"
+local BLUE = "#61afef"
+local CYAN = "#56b6c2"
+local YELLOW = "#e5c07b"
+local RED = "#e06c75"
+local PURPLE = "#c678dd"
+
+-- Sync the host terminal's background (including Ghostty window padding) to BG
+-- while Neovim is open, and restore the terminal's theme background on exit.
+local function send_osc(seq)
+  if #vim.api.nvim_list_uis() == 0 then return end
+  if vim.api.nvim_ui_send then
+    vim.api.nvim_ui_send(seq)
+  else
+    io.stdout:write(seq)
+  end
+end
+
+local function sync_terminal_bg()
+  send_osc(string.format("\027]11;%s\007", BG))
+end
+
+local function reset_terminal_bg()
+  send_osc("\027]111\007")
 end
 
 local function apply_ui_polish()
@@ -42,61 +83,113 @@ local function apply_ui_polish()
   -- Never allow a black backdrop behind floating windows
   set(0, "SnacksBackdrop", { bg = "NONE" })
 
-  -- Uniform floating window cards (zero mismatched border halos)
-  set(0, "NormalFloat", { fg = "#cfcfcf", bg = FLOAT_BG })
-  set(0, "FloatBorder", { fg = FLOAT_BORDER_FG, bg = FLOAT_BG })
-  set(0, "FloatTitle", { fg = "#61afef", bg = FLOAT_BG, bold = true })
-  set(0, "FloatFooter", { fg = "#898994", bg = FLOAT_BG })
+  -- Base editor canvas (single unified BG, no vertical column line)
+  set(0, "Normal", { fg = FG, bg = BG })
+  set(0, "NormalNC", { fg = FG, bg = BG })
+  set(0, "SignColumn", { fg = FG, bg = BG })
+  set(0, "FoldColumn", { fg = DIM_FG, bg = BG })
+  set(0, "LineNr", { fg = DIM_FG, bg = BG })
+  set(0, "CursorLineNr", { fg = LIGHT_GREY, bg = BG, bold = true })
+  set(0, "EndOfBuffer", { fg = BG, bg = BG })
+  set(0, "ColorColumn", { bg = BG })
+  set(0, "CursorLine", { bg = SEL_BG })
+  set(0, "Visual", { bg = "#252936" })
+  set(0, "WinSeparator", { fg = BORDER_FG, bg = BG })
+  set(0, "VertSplit", { fg = BORDER_FG, bg = BG })
 
-  -- Uniform terminal card (solid padding border matches interior exactly)
-  set(0, "CustomTermBg", { fg = "#cfcfcf", bg = TERM_BG })
-  set(0, "CustomTermBorder", { fg = TERM_BG, bg = TERM_BG })
-  set(0, "CustomTermTitle", { fg = "#898994", bg = TERM_BG })
+  -- Statusline, winbar & tabline (unified BG with crisp hairline separator)
+  set(0, "StatusLine", { fg = FG, bg = BG })
+  set(0, "StatusLineNC", { fg = GREY, bg = BG })
+  set(0, "WinBar", { fg = FG, bg = BG })
+  set(0, "WinBarNC", { fg = GREY, bg = BG })
+  set(0, "TabLine", { fg = GREY, bg = BG })
+  set(0, "TabLineFill", { bg = BG })
+  set(0, "TabLineSel", { fg = FG, bg = SEL_BG, bold = true })
 
-  -- Right-click menu card
-  set(0, "MenuNormal", { fg = "#cfcfcf", bg = FLOAT_BG })
-  set(0, "MenuSel", { fg = "#cfcfcf", bg = SEL_BG, bold = true })
-  set(0, "MenuBorder", { fg = SEL_BG, bg = FLOAT_BG })
-  set(0, "MenuDelete", { fg = "#e06c75" })
-  set(0, "MenuAccent", { fg = "#61afef" })
-  set(0, "MenuHint", { fg = "#5a5a63" })
-  -- Snacks Notifier: lock interior, border, title, icon, and footer to FLOAT_BG
+  -- Uniform floating window cards with hairline rounded borders
+  set(0, "NormalFloat", { fg = FG, bg = BG })
+  set(0, "FloatBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "FloatTitle", { fg = BLUE, bg = BG, bold = true })
+  set(0, "FloatFooter", { fg = GREY, bg = BG })
+  set(0, "LspInfoBorder", { fg = BORDER_FG, bg = BG })
+
+  -- Completion & popup menus
+  set(0, "Pmenu", { fg = FG, bg = BG })
+  set(0, "PmenuSel", { fg = FG, bg = SEL_BG, bold = true })
+  set(0, "PmenuSbar", { bg = BG })
+  set(0, "PmenuThumb", { bg = BORDER_FG })
+  set(0, "PmenuBorder", { fg = BORDER_FG, bg = BG })
+
+  -- blink.cmp menu & docs
+  set(0, "BlinkCmpMenu", { fg = FG, bg = BG })
+  set(0, "BlinkCmpMenuBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "BlinkCmpMenuSelection", { fg = FG, bg = SEL_BG, bold = true })
+  set(0, "BlinkCmpDoc", { fg = FG, bg = BG })
+  set(0, "BlinkCmpDocBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "BlinkCmpDocSeparator", { fg = BORDER_FG, bg = BG })
+
+  -- Floating terminal (matches editor BG with crisp rounded border)
+  set(0, "CustomTermBg", { fg = FG, bg = BG })
+  set(0, "CustomTermBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "CustomTermTitle", { fg = BLUE, bg = BG, bold = true })
+
+  -- Right-click menu card (nvzone/menu + volt)
+  set(0, "MenuNormal", { fg = FG, bg = BG })
+  set(0, "MenuSel", { fg = FG, bg = SEL_BG, bold = true })
+  set(0, "MenuBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "MenuDelete", { fg = RED, bg = BG })
+  set(0, "MenuAccent", { fg = BLUE, bg = BG })
+  set(0, "MenuHint", { fg = DIM_FG, bg = BG })
+  set(0, "ExBlack3Bg", { fg = FG, bg = SEL_BG, bold = true })
+
+  -- Which-key card
+  set(0, "WhichKeyNormal", { fg = FG, bg = BG })
+  set(0, "WhichKeyBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "WhichKeyTitle", { fg = BLUE, bg = BG, bold = true })
+
+  -- Neo-tree file tree (same BG as editor, separated by clean hairline border)
+  set(0, "NeoTreeNormal", { fg = FG, bg = BG })
+  set(0, "NeoTreeNormalNC", { fg = FG, bg = BG })
+  set(0, "NeoTreeWinSeparator", { fg = BORDER_FG, bg = BG })
+  set(0, "NeoTreeSignColumn", { bg = BG })
+  set(0, "NeoTreeEndOfBuffer", { fg = BG, bg = BG })
+  set(0, "NeoTreeCursorLine", { bg = SEL_BG })
+  set(0, "NeoTreeFloatNormal", { fg = FG, bg = BG })
+  set(0, "NeoTreeFloatBorder", { fg = BORDER_FG, bg = BG })
+  set(0, "NeoTreeTitleBar", { fg = BLUE, bg = BG, bold = true })
+  set(0, "NeoTreeTabInactive", { fg = GREY, bg = BG })
+  set(0, "NeoTreeTabActive", { fg = FG, bg = SEL_BG, bold = true })
+  set(0, "NeoTreeTabSeparatorInactive", { fg = BORDER_FG, bg = BG })
+  set(0, "NeoTreeTabSeparatorActive", { fg = BORDER_FG, bg = BG })
+
+  -- Snacks Notifier (same BG, subtle level-colored rounded border)
   local notifier_accents = {
-    Info = "#56b6c2",
-    Warn = "#e5c07b",
-    Error = "#e06c75",
-    Debug = "#898994",
-    Trace = "#c678dd",
+    Info = CYAN,
+    Warn = YELLOW,
+    Error = RED,
+    Debug = GREY,
+    Trace = PURPLE,
   }
   for level, fg in pairs(notifier_accents) do
-    set(0, "SnacksNotifier" .. level, { fg = "#cfcfcf", bg = FLOAT_BG })
-    set(0, "SnacksNotifierBorder" .. level, { fg = fg, bg = FLOAT_BG })
-    set(0, "SnacksNotifierTitle" .. level, { fg = fg, bg = FLOAT_BG, bold = true })
-    set(0, "SnacksNotifierIcon" .. level, { fg = fg, bg = FLOAT_BG })
-    set(0, "SnacksNotifierFooter" .. level, { fg = "#898994", bg = FLOAT_BG })
+    set(0, "SnacksNotifier" .. level, { fg = FG, bg = BG })
+    set(0, "SnacksNotifierIcon" .. level, { fg = fg, bg = BG })
+    set(0, "SnacksNotifierBorder" .. level, { fg = fg, bg = BG })
+    set(0, "SnacksNotifierTitle" .. level, { fg = fg, bg = BG, bold = true })
+    set(0, "SnacksNotifierFooter" .. level, { fg = GREY, bg = BG })
   end
-  for _, grp in ipairs({
-    "SnacksNotifierHistory",
-    "SnacksNotifierHistoryTitle",
-    "SnacksNotifierHistoryDateTime",
-  }) do
-    pin_bg(grp, FLOAT_BG)
-  end
+  set(0, "SnacksNotifierHistory", { fg = FG, bg = BG })
+  set(0, "SnacksNotifierHistoryTitle", { fg = BLUE, bg = BG, bold = true })
+  set(0, "SnacksNotifierHistoryDateTime", { fg = CYAN, bg = BG })
 
-  -- Snacks Picker: uniform FLOAT_BG across input/list/preview + muted borders
+  -- Snacks Picker (uniform BG across every pane + crisp borders)
   for _, grp in ipairs({
-    "SnacksPickerNormal",
+    "SnacksPicker",
     "SnacksPickerInput",
     "SnacksPickerList",
     "SnacksPickerPreview",
     "SnacksPickerBox",
-    "SnacksPickerFooter",
-    "SnacksPickerTotals",
-    "SnacksPickerPreviewFooter",
-    "SnacksPickerListFooter",
-    "SnacksPickerInputFooter",
   }) do
-    pin_bg(grp, FLOAT_BG)
+    set(0, grp, { fg = FG, bg = BG })
   end
   for _, grp in ipairs({
     "SnacksPickerBorder",
@@ -105,7 +198,7 @@ local function apply_ui_polish()
     "SnacksPickerPreviewBorder",
     "SnacksPickerBoxBorder",
   }) do
-    set(0, grp, { fg = FLOAT_BORDER_FG, bg = FLOAT_BG })
+    set(0, grp, { fg = BORDER_FG, bg = BG })
   end
   for _, grp in ipairs({
     "SnacksPickerTitle",
@@ -114,11 +207,25 @@ local function apply_ui_polish()
     "SnacksPickerPreviewTitle",
     "SnacksPickerBoxTitle",
   }) do
-    set(0, grp, { fg = "#61afef", bg = FLOAT_BG, bold = true })
+    set(0, grp, { fg = BLUE, bg = BG, bold = true })
   end
-  set(0, "SnacksPickerPrompt", { fg = "#61afef", bg = FLOAT_BG })
+  for _, grp in ipairs({
+    "SnacksPickerFooter",
+    "SnacksPickerTotals",
+    "SnacksPickerPreviewFooter",
+    "SnacksPickerListFooter",
+    "SnacksPickerInputFooter",
+    "SnacksPickerBoxFooter",
+  }) do
+    set(0, grp, { fg = GREY, bg = BG })
+  end
+  set(0, "SnacksPickerPrompt", { fg = BLUE, bg = BG })
   set(0, "SnacksPickerListCursorLine", { bg = SEL_BG })
   set(0, "SnacksPickerPreviewCursorLine", { bg = SEL_BG })
+
+  -- Subtle indent guides
+  set(0, "SnacksIndent", { fg = "#1e2028" })
+  set(0, "SnacksIndentScope", { fg = BORDER_FG })
 end
 
 _G.ApplyNvimUIPolish = apply_ui_polish
@@ -136,105 +243,90 @@ return {
         ending_tildes = false,
         cmp_itemkind_reverse = false,
 
-        -- Exact v1 VSCode-inspired charcoal palette
+        -- Unified darker charcoal palette
         colors = {
-          bg0 = "#1a1a1d",
-          bg1 = "#1f1f24",
-          bg2 = "#212127",
-          bg3 = "#292931",
-          bg_d = "#1a1a1d",
+          bg0 = BG,
+          bg1 = BG,
+          bg2 = BG,
+          bg3 = SEL_BG,
+          bg_d = BG,
 
-          fg = "#cfcfcf",
-          grey = "#898994",
-          light_grey = "#bbbbc9",
+          fg = FG,
+          grey = GREY,
+          light_grey = LIGHT_GREY,
         },
 
         highlights = {
-          SignColumn = { bg = "#1a1a1d" },
-          LineNr = { fg = "#898994", bg = "#1a1a1d" },
-          CursorLineNr = { fg = "#bbbbc9", bg = "#1a1a1d", fmt = "bold" },
-          WinSeparator = { fg = "#292931", bg = "#1a1a1d" },
-
-          -- Unified Sidebar (Neo-tree + legacy NvimTree tokens)
-          NvimTreeNormal = { bg = "#1f1f24" },
-          NvimTreeNormalNC = { bg = "#1f1f24" },
-          NvimTreeWinSeparator = { fg = "#292931", bg = "#1a1a1d" },
-          NvimTreeSignColumn = { bg = "#1f1f24" },
-          NvimTreeEndOfBuffer = { fg = "#1f1f24", bg = "#1f1f24" },
-          NvimTreeCursorLine = { bg = "#292931" },
-
-          NeoTreeNormal = { bg = "#1f1f24", fg = "#cfcfcf" },
-          NeoTreeNormalNC = { bg = "#1f1f24", fg = "#cfcfcf" },
-          NeoTreeWinSeparator = { fg = "#292931", bg = "#1a1a1d" },
-          NeoTreeSignColumn = { bg = "#1f1f24" },
-          NeoTreeEndOfBuffer = { fg = "#1f1f24", bg = "#1f1f24" },
-          NeoTreeCursorLine = { bg = "#292931" },
-
-          -- Selections & Cursor
-          Visual = { bg = "#26262d" },
-          CursorLine = { bg = "#1f1f24" },
-          Cursor = { fg = "#000000", bg = "#cfcfcf" },
-
-          -- Subtle indent guides
-          SnacksIndent = { fg = "#24242b" },
-          SnacksIndentScope = { fg = "#3e4452" },
-
-          -- Menus & Popups
-          Pmenu = { bg = FLOAT_BG },
-          PmenuSel = { bg = SEL_BG },
-
-          -- Tabs & Statusline
-          TabLine = { bg = "#212127", fg = "#898994" },
-          TabLineFill = { bg = "#212127" },
-          TabLineSel = { bg = "#19191d", fg = "#cfcfcf", fmt = "bold" },
-          StatusLine = { bg = "#212127" },
-          StatusLineNC = { bg = "#212127" },
+          SignColumn = { bg = BG },
+          LineNr = { fg = DIM_FG, bg = BG },
+          CursorLineNr = { fg = LIGHT_GREY, bg = BG, fmt = "bold" },
+          WinSeparator = { fg = BORDER_FG, bg = BG },
+          CursorLine = { bg = SEL_BG },
+          Cursor = { fg = BG, bg = FG },
+          Visual = { bg = "#252936" },
         },
       })
 
       local group = vim.api.nvim_create_augroup("nvim_ui_polish", { clear = true })
       vim.api.nvim_create_autocmd("ColorScheme", {
         group = group,
-        callback = apply_ui_polish,
+        callback = function()
+          apply_ui_polish()
+          sync_terminal_bg()
+        end,
       })
       vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "VeryLazy",
-        callback = function()
-          apply_ui_polish()
-          local ok, bg_img = pcall(require, "config.bg_image")
-          if ok and bg_img.enabled then
-            bg_img.clear_backgrounds()
-          end
-        end,
+        callback = apply_ui_polish,
+      })
+      vim.api.nvim_create_autocmd({ "UIEnter", "VimResume" }, {
+        group = group,
+        callback = sync_terminal_bg,
+      })
+      vim.api.nvim_create_autocmd({ "VimLeavePre", "VimSuspend" }, {
+        group = group,
+        callback = reset_terminal_bg,
       })
 
-      vim.cmd("colorscheme onedark")
+      vim.cmd.colorscheme("onedark")
     end,
-  },
-
-  {
-    "folke/tokyonight.nvim",
-    lazy = true,
   },
 
   {
     "nvim-lualine/lualine.nvim",
     dependencies = { "nvim-tree/nvim-web-devicons" },
-    opts = {
-      options = {
-        theme = "auto",
-        globalstatus = true,
-        disabled_filetypes = { statusline = { "snacks_dashboard" } },
-      },
-      sections = {
-        lualine_a = { "mode" },
-        lualine_b = { "branch", "diff", "diagnostics" },
-        lualine_c = { { "filename", path = 1 } },
-        lualine_x = { harpoon_slots, "overseer", "filetype" },
-        lualine_y = { "progress" },
-        lualine_z = { "location" },
-      },
-    },
+    opts = function()
+      return {
+        options = {
+          theme = function()
+            local theme = require("lualine.utils.loader").load_theme("auto")
+            for _, mode in pairs(theme) do
+              if mode.b then
+                mode.b.bg = BG
+                mode.b.fg = GREY
+              end
+              if mode.c then
+                mode.c.bg = BG
+                mode.c.fg = FG
+              end
+            end
+            return theme
+          end,
+          component_separators = { left = "│", right = "│" },
+          section_separators = { left = "", right = "" },
+          globalstatus = true,
+          disabled_filetypes = { statusline = { "snacks_dashboard" } },
+        },
+        sections = {
+          lualine_a = { "mode" },
+          lualine_b = { "branch", "diff", "diagnostics" },
+          lualine_c = { { "filename", path = 1 } },
+          lualine_x = { harpoon_slots, overseer_status, "filetype" },
+          lualine_y = { "progress" },
+          lualine_z = { "location" },
+        },
+      }
+    end,
   },
 }

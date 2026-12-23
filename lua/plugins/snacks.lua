@@ -12,7 +12,8 @@ local term_winhighlight = table.concat({
 
 local function open_shell_picker()
   local is_win = vim.fn.has("win32") == 1
-  local candidates = is_win and {
+  local default_name = vim.fn.fnamemodify(vim.o.shell or "sh", ":t")
+  local raw = is_win and {
     { label = "PowerShell 7 (pwsh)", cmd = "pwsh" },
     { label = "Windows PowerShell", cmd = "powershell" },
     { label = "Git Bash", cmd = "bash" },
@@ -21,7 +22,7 @@ local function open_shell_picker()
     { label = "Python REPL", cmd = "python" },
     { label = "Node.js REPL", cmd = "node" },
   } or {
-    { label = "Default Shell (" .. (vim.o.shell or "sh") .. ")", cmd = vim.o.shell },
+    { label = "Default Shell (" .. default_name .. ")", cmd = vim.o.shell },
     { label = "Zsh", cmd = "zsh" },
     { label = "Bash", cmd = "bash" },
     { label = "Fish", cmd = "fish" },
@@ -29,9 +30,15 @@ local function open_shell_picker()
     { label = "Node.js REPL", cmd = "node" },
   }
 
-  local available = vim.tbl_filter(function(item)
-    return item.cmd and vim.fn.executable(item.cmd) == 1
-  end, candidates)
+  local seen = {}
+  local available = {}
+  for _, item in ipairs(raw) do
+    local bin = item.cmd and vim.fn.fnamemodify(item.cmd, ":t") or nil
+    if bin and not seen[bin] and vim.fn.executable(item.cmd) == 1 then
+      seen[bin] = true
+      available[#available + 1] = item
+    end
+  end
 
   vim.ui.select(available, {
     prompt = "Select Shell / REPL:",
@@ -44,7 +51,7 @@ local function open_shell_picker()
         win = {
           backdrop = false,
           position = "float",
-          border = "solid", -- Change to "rounded" if you prefer an inset hairline
+          border = "rounded",
           wo = { winhighlight = term_winhighlight },
         },
         env = { NVIM_SHELL_ID = choice.cmd },
@@ -57,7 +64,10 @@ return {
   {
     "folke/persistence.nvim",
     event = "BufReadPre",
-    opts = {},
+    opts = {
+      -- One workspace per repo regardless of git branch
+      branch = false,
+    },
   },
   {
     "folke/snacks.nvim",
@@ -94,10 +104,13 @@ return {
             return vim.o.columns >= 120 and "default" or "vertical"
           end,
         },
-        win = {
-          input = { backdrop = false },
-          list = { backdrop = false },
-          preview = { backdrop = false },
+        sources = {
+          projects = {
+            dev = { "~/Projects", "~/dev", "~/projects" },
+            max_depth = 3,
+            patterns = { ".git", "Makefile", "CMakeLists.txt", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "package.json" },
+            confirm = "load_session",
+          },
         },
       },
       terminal = {
@@ -105,7 +118,7 @@ return {
         win = {
           backdrop = false,
           position = "float",
-          border = "solid", -- Razor-sharp #1c1c22 card with no wireframe overhang
+          border = "rounded",
           width = 0.85,
           height = 0.80,
           wo = { winhighlight = term_winhighlight },
@@ -138,9 +151,10 @@ return {
       local snacks = require("snacks")
       snacks.setup(opts)
 
-      -- Guarantee backdrop is disabled on every built-in picker layout preset
-      if snacks.picker and snacks.picker.config and snacks.picker.config.layouts then
-        for _, preset in pairs(snacks.picker.config.layouts) do
+      -- Ensure no built-in picker layout preset leaks a dark backdrop
+      local ok_layouts, layouts = pcall(require, "snacks.picker.config.layouts")
+      if ok_layouts and type(layouts) == "table" then
+        for _, preset in pairs(layouts) do
           if type(preset) == "table" then
             preset.backdrop = false
             if type(preset.layout) == "table" then
@@ -163,10 +177,20 @@ return {
       { "<leader>fb", function() Snacks.picker.buffers() end, desc = "Open buffers" },
       { "<leader>fr", function() Snacks.picker.recent() end, desc = "Recent files" },
       { "<leader>fk", function() Snacks.picker.keymaps() end, desc = "Search keymaps" },
-      { "<leader>fs", function() require("persistence").load() end, desc = "Restore last session" },
+      { "<leader>fp", function() Snacks.picker.projects() end, desc = "Switch project (loads session)" },
+
+      -- Sessions (persistence.nvim)
+      { "<leader>fs", function() require("persistence").load() end, desc = "Restore directory session" },
+      { "<leader>fS", function() require("persistence").select() end, desc = "Select saved session" },
+      { "<leader>fl", function() require("persistence").load({ last = true }) end, desc = "Load last session" },
+      { "<leader>fd", function() require("persistence").stop() end, desc = "Stop saving this session" },
+
+      -- Buffers
+      { "<leader>bd", function() Snacks.bufdelete() end, desc = "Delete buffer (keep layout)" },
 
       -- Floating Terminal & Cross-Platform Shell Selector
       { "<C-\\>", function() Snacks.terminal.toggle() end, mode = { "n", "t" }, desc = "Toggle floating terminal" },
+      { "<C-t>", function() Snacks.terminal.toggle() end, mode = { "n", "t" }, desc = "Toggle floating terminal" },
       { "<leader>tt", function() Snacks.terminal.toggle() end, desc = "Toggle floating terminal" },
       { "<leader>tc", open_shell_picker, desc = "Choose shell / REPL" },
     },
